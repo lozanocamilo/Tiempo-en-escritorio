@@ -1,0 +1,19 @@
+# Datos personales generados en runtime — cada usuario tiene los suyos
+desktop_history.json
+desktop_names.json
+desktop_goals.json
+desktop_settings.json
+
+# Entorno de desarrollo
+.claude/
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# IDEs
+.vscode/
+.idea/
+*.suo
+*.user
