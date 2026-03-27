@@ -430,6 +430,13 @@ def load_dll():
         dll.MoveWindowToDesktopNumber.argtypes = [wt.HWND, ctypes.c_int]
     except AttributeError:
         pass   # versión antigua del DLL
+    try:
+        dll.RemoveDesktop.restype  = ctypes.c_bool
+        dll.RemoveDesktop.argtypes = [ctypes.c_int, ctypes.c_int]
+        dll.GoToDesktopNumber.restype  = None
+        dll.GoToDesktopNumber.argtypes = [ctypes.c_int]
+    except AttributeError:
+        pass   # versión antigua del DLL
     return dll
 
 
@@ -1837,6 +1844,13 @@ class DeskTimerApp:
         row_frame.pack(fill="x")
 
         if not static:
+            btn_del = tk.Label(row_frame, text="✕", bg=BG_CARD, fg=TEXT_DIM,
+                               font=("Segoe UI", 8), cursor="hand2", padx=3)
+            btn_del.pack(side="right")
+            btn_del.bind("<Button-1>", lambda _e, d=desk: self._delete_desk(d))
+            btn_del.bind("<Enter>",    lambda _e, b=btn_del: b.config(fg=TEXT_RST))
+            btn_del.bind("<Leave>",    lambda _e, b=btn_del: b.config(fg=TEXT_DIM))
+
             btn_rst = tk.Label(row_frame, text="↺", bg=BG_CARD, fg=TEXT_DIM,
                                font=("Segoe UI", 9), cursor="hand2", padx=3)
             btn_rst.pack(side="right")
@@ -2114,6 +2128,60 @@ class DeskTimerApp:
             resume_desk(desk)
         else:
             pause_desk(desk)
+
+    def _delete_desk(self, desk: int):
+        """Elimina el escritorio virtual y renumera los datos."""
+        global _desk_seconds, _desk_names, _desk_goals, _tasks
+        try:
+            count = self.dll.GetDesktopCount()
+        except Exception:
+            return
+        if count <= 1:
+            return  # no se puede eliminar el único escritorio
+        fallback = desk - 1 if desk >= count - 1 else desk + 1
+        try:
+            ok = self.dll.RemoveDesktop(desk, fallback)
+        except Exception:
+            return
+        if not ok:
+            return
+
+        # Renumerar: todos los escritorios > desk se desplazan -1
+        def _shift(d_dict: dict) -> dict:
+            out = {}
+            for d, v in d_dict.items():
+                if d < desk:
+                    out[d] = v
+                elif d > desk:
+                    out[d - 1] = v
+                # d == desk se descarta
+            return out
+
+        with _lock:
+            new_s = _shift(_desk_seconds)
+            _desk_seconds.clear()
+            _desk_seconds.update(new_s)
+
+        new_names = _shift(_desk_names)
+        _desk_names.clear()
+        _desk_names.update(new_names)
+        save_names()
+
+        new_goals = _shift(_desk_goals)
+        _desk_goals.clear()
+        _desk_goals.update(new_goals)
+        save_goals()
+
+        with _task_lock:
+            new_tasks = _shift(_tasks)
+            _tasks.clear()
+            _tasks.update(new_tasks)
+        save_tasks()
+
+        # Forzar reconstrucción de las filas de escritorio
+        for row_data in list(self.desk_rows.values()):
+            row_data["outer"].destroy()
+        self.desk_rows.clear()
 
     def _reset_desk(self, desk: int):
         global _session_start

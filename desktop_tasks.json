@@ -1,7 +1,86 @@
 {
-  "3": [],
-  "1": [],
+  "3": [
+    {
+      "id": "3_1774647054.9241323",
+      "text": "Subir los cambios de Bindeg HUb",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    },
+    {
+      "id": "3_1774647049.262828",
+      "text": "Explicar el cambio de Bindeg Hub a dannia",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    }
+  ],
+  "1": [
+    {
+      "id": "1_1774648023.033784",
+      "text": "Revisar Video Eliud",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    },
+    {
+      "id": "1_1774647338.4422226",
+      "text": "Escribirle a Erasmo recordandole la Rueunión",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    },
+    {
+      "id": "1_1774647243.697342",
+      "text": "Responderle a mi papá",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    },
+    {
+      "id": "1_1774647142.689884",
+      "text": "Reunión con Dannia de Organización de equipo ¿Como vamos a crecer? ¿que imagen vamos a mostrar?",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    }
+  ],
   "2": [
+    {
+      "id": "2_1774647273.397632",
+      "text": "Mandar video del TV a marolyn",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    },
+    {
+      "id": "2_1774647199.8422806",
+      "text": "Revisar chat de muchacho de los seguros",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    },
+    {
+      "id": "2_1774647181.63489",
+      "text": "Recordar a excellence los diseños que les quedan libres",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    },
+    {
+      "id": "2_1774647084.203035",
+      "text": "Decir le a kevin sobre los vidos que mandó harold para recrearlos con productos",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    },
+    {
+      "id": "2_1774647064.5185246",
+      "text": "Subir algo en IP",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    },
     {
       "id": "2_1774642688.980791",
       "text": "Revisar campaña de excellence",
@@ -12,25 +91,60 @@
   ],
   "0": [
     {
-      "id": "0_1774646731.4664202",
-      "text": "Preguntar a Jhon por Obando",
+      "id": "0_1774649011.8472424",
+      "text": "Verificar que si estemos subiendo en Obando",
       "done": false,
       "pinned": false,
       "date_done": null
+    },
+    {
+      "id": "0_1774648972.4620855",
+      "text": "Sacar compartiva de los Excel Olimpica",
+      "done": false,
+      "pinned": true,
+      "date_done": null
+    },
+    {
+      "id": "0_1774648074.648455",
+      "text": "Subir Orden Landing Sucre",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    },
+    {
+      "id": "0_1774647933.7619455",
+      "text": "rectificar evento subido a landing que se resubrió",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    },
+    {
+      "id": "0_1774647869.8211668",
+      "text": "Subir Orden landing",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-03-27"
+    },
+    {
+      "id": "0_1774646731.4664202",
+      "text": "Preguntar a Jhon por Obando",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-03-27"
     },
     {
       "id": "0_1774646717.948894",
       "text": "Revisar servidor",
-      "done": false,
+      "done": true,
       "pinned": false,
-      "date_done": null
+      "date_done": "2026-03-27"
     },
     {
       "id": "0_1774646708.5593596",
       "text": "Llenar Tabla",
-      "done": false,
+      "done": true,
       "pinned": false,
-      "date_done": null
+      "date_done": "2026-03-27"
     }
   ]
 }
