@@ -25,7 +25,9 @@ import threading
 import time
 import tkinter as tk
 import tkinter.colorchooser as cc
+import tkinter.font as tkfont
 import tkinter.simpledialog as sd
+import winsound
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -36,6 +38,7 @@ HISTORY_FILE    = os.path.join(os.path.dirname(__file__), "desktop_history.json"
 NAMES_FILE      = os.path.join(os.path.dirname(__file__), "desktop_names.json")
 GOALS_FILE      = os.path.join(os.path.dirname(__file__), "desktop_goals.json")
 SETTINGS_FILE   = os.path.join(os.path.dirname(__file__), "desktop_settings.json")
+TASKS_FILE      = os.path.join(os.path.dirname(__file__), "desktop_tasks.json")
 MESSAGE_OFFSET  = 20
 OBJECT_ID       = 0
 SAVE_INTERVAL   = 30     # segundos entre guardados automaticos
@@ -48,7 +51,7 @@ IDLE_RESUME_AT  = 30     # segundos de actividad para reanudar desde idle
 
 ALPHA_COLLAPSED = 0.30
 ALPHA_EXPANDED  = 0.95
-WIDGET_W        = 252    # ancho fijo (ampliado para H:MM:SS en la pastilla)
+WIDGET_W        = 295    # ancho fijo (ampliado para nuevos iconos en pastilla)
 PILL_V_W        = 44     # ancho de la pastilla vertical (bordes laterales)
 PILL_V_H        = 180    # alto fijo del canvas colapsado (cubre nombres largos)
 
@@ -83,6 +86,25 @@ _paused        = False
 _idle_paused   = False    # True cuando la pausa fue disparada por inactividad
 _paused_desks: set = set()
 _app           = None     # Referencia a DeskTimerApp para callbacks entre hilos
+
+# ── Estado Pomodoro ────────────────────────────────────────────────────────────
+_pomo_lock        = threading.Lock()
+_pomo_active      = False      # True = pomo visible (corriendo o en pausa)
+_pomo_phase       = "focus"    # "focus" | "break" | "long_break"
+_pomo_running     = False      # True = el tick avanza
+_pomo_remaining   = 25 * 60.0  # segundos restantes en la fase
+_pomo_sessions    = 0          # sesiones focus completadas hoy
+_pomo_last_tick   = 0.0        # time.monotonic() del último tick
+_pomo_was_running = False      # True cuando timer global pausó el pomo
+_pomo_sound       = True
+_pomo_focus_dur   = 25 * 60
+_pomo_break_dur   = 5  * 60
+_pomo_long_dur    = 15 * 60
+_pomo_long_every  = 4
+
+# ── Estado To-Do ───────────────────────────────────────────────────────────────
+_task_lock = threading.Lock()
+_tasks: dict = {}    # {desk_num: [{"id", "text", "done", "pinned", "date_done"}, ...]}
 
 
 def _fmt_time(seconds: float) -> str:
@@ -169,12 +191,16 @@ def reset_today():
 
 
 def pause_timer():
-    global _paused, _session_start
+    global _paused, _session_start, _pomo_running, _pomo_was_running
     with _lock:
         if not _paused:
             elapsed = time.monotonic() - _session_start
             _desk_seconds[_current_desk] = _desk_seconds.get(_current_desk, 0.0) + elapsed
             _paused = True
+    with _pomo_lock:
+        if _pomo_running:
+            _pomo_running     = False
+            _pomo_was_running = True
 
 
 def _idle_pause_timer():
@@ -189,12 +215,17 @@ def _idle_pause_timer():
 
 
 def resume_timer():
-    global _paused, _session_start, _idle_paused
+    global _paused, _session_start, _idle_paused, _pomo_running, _pomo_last_tick, _pomo_was_running
     with _lock:
         if _paused:
             _session_start = time.monotonic()
             _paused      = False
             _idle_paused = False
+    with _pomo_lock:
+        if _pomo_was_running and _pomo_active and not _pomo_running:
+            _pomo_running     = True
+            _pomo_last_tick   = time.monotonic()
+            _pomo_was_running = False
 
 
 def pause_desk(desk: int):
@@ -249,25 +280,77 @@ def save_goals():
 
 def load_settings():
     global ALPHA_COLLAPSED, ALPHA_EXPANDED, ACCENT
+    global _pomo_sound, _pomo_focus_dur, _pomo_break_dur, _pomo_long_dur, _pomo_sessions
     if not Path(SETTINGS_FILE).exists():
         return
     try:
         with open(SETTINGS_FILE, "r", encoding="utf-8") as f:
             s = json.load(f)
-        ALPHA_COLLAPSED = float(s.get("alpha_collapsed", ALPHA_COLLAPSED))
-        ALPHA_EXPANDED  = float(s.get("alpha_expanded",  ALPHA_EXPANDED))
-        ACCENT          = s.get("accent", ACCENT)
+        ALPHA_COLLAPSED  = float(s.get("alpha_collapsed", ALPHA_COLLAPSED))
+        ALPHA_EXPANDED   = float(s.get("alpha_expanded",  ALPHA_EXPANDED))
+        ACCENT           = s.get("accent", ACCENT)
+        _pomo_sound      = bool(s.get("pomo_sound",      _pomo_sound))
+        _pomo_focus_dur  = int(s.get("pomo_focus_dur",   _pomo_focus_dur))
+        _pomo_break_dur  = int(s.get("pomo_break_dur",   _pomo_break_dur))
+        _pomo_long_dur   = int(s.get("pomo_long_dur",    _pomo_long_dur))
+        today            = str(date.today())
+        if s.get("pomo_sessions_date") == today:
+            _pomo_sessions = int(s.get("pomo_sessions", 0))
     except (json.JSONDecodeError, ValueError):
         pass
 
 
 def save_settings():
+    today = str(date.today())
     with open(SETTINGS_FILE, "w", encoding="utf-8") as f:
         json.dump({
-            "alpha_collapsed": ALPHA_COLLAPSED,
-            "alpha_expanded":  ALPHA_EXPANDED,
-            "accent":          ACCENT,
+            "alpha_collapsed":    ALPHA_COLLAPSED,
+            "alpha_expanded":     ALPHA_EXPANDED,
+            "accent":             ACCENT,
+            "pomo_sound":         _pomo_sound,
+            "pomo_focus_dur":     _pomo_focus_dur,
+            "pomo_break_dur":     _pomo_break_dur,
+            "pomo_long_dur":      _pomo_long_dur,
+            "pomo_sessions":      _pomo_sessions,
+            "pomo_sessions_date": today,
         }, f, indent=2)
+
+
+def load_tasks() -> dict:
+    today = str(date.today())
+    if not Path(TASKS_FILE).exists():
+        return {}
+    try:
+        with open(TASKS_FILE, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        result = {}
+        for k, tasks in raw.items():
+            cleaned = []
+            for t in tasks:
+                # Eliminar completadas de días anteriores
+                if t.get("done") and t.get("date_done", "") < today:
+                    continue
+                cleaned.append(t)
+            result[int(k)] = cleaned
+        return result
+    except (json.JSONDecodeError, ValueError):
+        return {}
+
+
+def save_tasks():
+    with _task_lock:
+        snapshot = {str(k): list(v) for k, v in _tasks.items()}
+    with open(TASKS_FILE, "w", encoding="utf-8") as f:
+        json.dump(snapshot, f, indent=2, ensure_ascii=False)
+
+
+def _task_sorted(desk: int) -> list:
+    """Devuelve tareas: incompletas primero (orden original), completadas al final."""
+    with _task_lock:
+        tasks = list(_tasks.get(desk, []))
+    incomplete = [t for t in tasks if not t["done"]]
+    done       = [t for t in tasks if t["done"]]
+    return incomplete + done
 
 
 def _get_desk_name(desk: int) -> str:
@@ -446,6 +529,56 @@ def run_message_loop(dll):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# POMODORO
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _pomo_tick():
+    """Avanza el temporizador y detecta fin de fase. Llamado cada UI_REFRESH_MS."""
+    global _pomo_remaining, _pomo_phase, _pomo_sessions, _pomo_last_tick
+    fire_sound = False
+    with _pomo_lock:
+        if not _pomo_active or not _pomo_running:
+            return
+        now              = time.monotonic()
+        _pomo_remaining -= now - _pomo_last_tick
+        _pomo_last_tick  = now
+        if _pomo_remaining > 0:
+            return
+        # Fase completada
+        if _pomo_phase == "focus":
+            _pomo_sessions += 1
+            if _pomo_sessions % _pomo_long_every == 0:
+                _pomo_phase     = "long_break"
+                _pomo_remaining = float(_pomo_long_dur)
+            else:
+                _pomo_phase     = "break"
+                _pomo_remaining = float(_pomo_break_dur)
+        else:
+            _pomo_phase     = "focus"
+            _pomo_remaining = float(_pomo_focus_dur)
+        _pomo_last_tick = time.monotonic()
+        fire_sound = _pomo_sound
+    if fire_sound:
+        threading.Thread(target=_pomo_beep, daemon=True).start()
+
+
+def _pomo_beep():
+    """Sonido suave de notificación usando los sonidos del sistema de Windows."""
+    try:
+        # Usa el sonido "Asterisco" del sistema — suave, respeta el volumen del SO
+        winsound.PlaySound("SystemAsterisk",
+                           winsound.SND_ALIAS | winsound.SND_NODEFAULT)
+    except Exception:
+        try:
+            # Fallback: dos tonos cortos y suaves
+            winsound.Beep(660, 120)
+            time.sleep(0.08)
+            winsound.Beep(880, 180)
+        except Exception:
+            pass
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # INTERFAZ
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -465,7 +598,13 @@ class DeskTimerApp:
         self._pre_expand_h      = 0       # altura antes de expandir
         self._anchor_bottom_y   = 0       # borde inferior fijo al expandir hacia arriba
         self._view_date_offset = 0    # 0=hoy, -1=ayer, etc.
+        self._task_mode        = False  # True = panel de tareas expandido
+        self._drag_id          = None   # id de la tarea que se está arrastrando
+        self._drag_desk        = 0
+        self._drag_last_y      = 0
+        self._drag_moved       = False  # True si se movió al menos un paso
         self.desk_rows: dict[int, dict] = {}
+        self.task_rows: list[dict]      = []  # filas del panel de tareas
 
         self.root = tk.Tk()
         self._build_ui()
@@ -494,6 +633,9 @@ class DeskTimerApp:
         self.pill.bind("<ButtonPress-1>", self._start_drag)
         self.pill.bind("<B1-Motion>",     self._do_drag)
 
+        # Orden de pack (side="right") = de derecha a izquierda en pantalla
+        # Resultado: [nombre] [tiempo] [pomo_ring] [tareas] [pin] [pausa]
+
         self.btn_pause_pill = tk.Label(
             self.pill, text="⏸", bg=BG_DARK, fg=TEXT_DIM,
             font=("Segoe UI", 10), cursor="hand2", padx=4
@@ -508,12 +650,31 @@ class DeskTimerApp:
         self.btn_pin.pack(side="right")
         self.btn_pin.bind("<Button-1>", lambda _: self._toggle_lock())
 
-        # width=8 para acomodar H:MM:SS (7 chars) con margen
+        # Icono de tareas (izquierda del pin)
+        self.btn_task = tk.Label(
+            self.pill, text="☑", bg=BG_DARK, fg=TEXT_DIM,
+            font=("Segoe UI", 9), cursor="hand2", padx=2
+        )
+        self.btn_task.pack(side="right")
+        # Activación por hover en _check_hover
+
+        # Canvas del anillo pomodoro — SIEMPRE empaquetado (vacío cuando inactivo)
+        self.pomo_pill_canvas = tk.Canvas(
+            self.pill, bg=BG_DARK, width=26, height=26,
+            highlightthickness=0, cursor="hand2"
+        )
+        self.pomo_pill_canvas.pack(side="right", padx=2)
+        self.pomo_pill_canvas.bind("<Button-1>", lambda _: self._pomo_toggle_play())
+        self._pomo_detail_active = False
+
         self.lbl_pill_time = tk.Label(
-            self.pill, text="00:00", width=8,
+            self.pill, text="00:00", width=7,
             bg=BG_DARK, fg=ACCENT, font=FONT_PILL, anchor="e"
         )
         self.lbl_pill_time.pack(side="right")
+        self.lbl_pill_time.bind("<ButtonPress-1>",  self._start_drag)
+        self.lbl_pill_time.bind("<B1-Motion>",      self._do_drag)
+        self.lbl_pill_time.bind("<ButtonRelease-1>", self._end_drag)
 
         self.lbl_pill_name = tk.Label(
             self.pill, text="Escritorio 1",
@@ -571,6 +732,96 @@ class DeskTimerApp:
 
         tk.Frame(self.detail, bg=BG_ACTIVE, height=1).pack(fill="x", padx=8, pady=(4, 0))
 
+        # ── Sección Pomodoro (altura fija — no causa desplazamiento al activar) ───
+        self.pomo_frame = tk.Frame(self.detail, bg=BG_DARK)
+        self.pomo_frame.pack(fill="x", padx=8, pady=(3, 0))
+
+        pomo_hdr = tk.Frame(self.pomo_frame, bg=BG_DARK)
+        pomo_hdr.pack(fill="x")
+        tk.Label(pomo_hdr, text="  POMODORO", bg=BG_DARK, fg=TEXT_DIM,
+                 font=("Segoe UI", 7)).pack(side="left")
+        self.pomo_sound_btn = tk.Label(
+            pomo_hdr, text="🔔", bg=BG_DARK, fg=ACCENT,
+            font=("Segoe UI", 8), cursor="hand2", padx=2
+        )
+        self.pomo_sound_btn.pack(side="right")
+        self.pomo_sound_btn.bind("<Button-1>", lambda _: self._pomo_toggle_sound())
+
+        # Fila 1: estado (siempre visible — no cambia altura al activar/desactivar)
+        pomo_row1 = tk.Frame(self.pomo_frame, bg=BG_DARK)
+        pomo_row1.pack(fill="x", pady=(2, 0))
+        self.pomo_dot = tk.Label(pomo_row1, text="●", bg=BG_DARK, fg=TEXT_DIM,
+                                 font=("Segoe UI", 9), padx=2)
+        self.pomo_dot.pack(side="left")
+        self.pomo_phase_lbl = tk.Label(pomo_row1, text="Pomodoro", bg=BG_DARK,
+                                       fg=TEXT_DIM, font=("Segoe UI", 9))
+        self.pomo_phase_lbl.pack(side="left")
+        self.pomo_time_lbl = tk.Label(pomo_row1, text="--:--", bg=BG_DARK,
+                                      fg=TEXT_DIM, font=FONT_MONO, anchor="e")
+        self.pomo_time_lbl.pack(side="right")
+
+        # Fila 2: controles + selectores fase (siempre visible)
+        pomo_row2 = tk.Frame(self.pomo_frame, bg=BG_DARK)
+        pomo_row2.pack(fill="x", pady=(2, 0))
+
+        self.pomo_play_btn = tk.Label(pomo_row2, text="▶", bg=BG_CARD, fg=TEXT_DIM,
+                                      font=("Segoe UI", 9), cursor="hand2", padx=6, pady=2)
+        self.pomo_play_btn.pack(side="left", padx=(0, 2))
+        self.pomo_play_btn.bind("<Button-1>", lambda _: self._pomo_toggle_play())
+
+        self.pomo_reset_btn = tk.Label(pomo_row2, text="↺", bg=BG_CARD, fg=TEXT_DIM,
+                                       font=("Segoe UI", 9), cursor="hand2", padx=6, pady=2)
+        self.pomo_reset_btn.pack(side="left", padx=(0, 2))
+        self.pomo_reset_btn.bind("<Button-1>", lambda _: self._pomo_reset_phase())
+
+        self.pomo_dismiss_btn = tk.Label(pomo_row2, text="✕", bg=BG_CARD, fg=TEXT_DIM,
+                                         font=("Segoe UI", 9), cursor="hand2", padx=6, pady=2)
+        self.pomo_dismiss_btn.pack(side="left", padx=(0, 8))
+        self.pomo_dismiss_btn.bind("<Button-1>", lambda _: self._pomo_dismiss())
+        self.pomo_dismiss_btn.bind("<Enter>", lambda _: self.pomo_dismiss_btn.config(fg=TEXT_RST))
+        self.pomo_dismiss_btn.bind("<Leave>", lambda _: self.pomo_dismiss_btn.config(fg=TEXT_DIM))
+
+        self.pomo_break_sel = tk.Label(pomo_row2, text="Descanso", bg=BG_CARD, fg=TEXT_DIM,
+                                       font=("Segoe UI", 8), cursor="hand2", padx=5, pady=2)
+        self.pomo_break_sel.pack(side="right")
+        self.pomo_break_sel.bind("<Button-1>", lambda _: self._pomo_set_phase("break"))
+
+        self.pomo_focus_sel = tk.Label(pomo_row2, text="Enfoque", bg=BG_CARD, fg=TEXT_DIM,
+                                       font=("Segoe UI", 8), cursor="hand2", padx=5, pady=2)
+        self.pomo_focus_sel.pack(side="right", padx=(0, 2))
+        self.pomo_focus_sel.bind("<Button-1>", lambda _: self._pomo_set_phase("focus"))
+
+        # Fila 3: duraciones editables
+        pomo_row3 = tk.Frame(self.pomo_frame, bg=BG_DARK)
+        pomo_row3.pack(fill="x", pady=(2, 3))
+        tk.Label(pomo_row3, text=" ", bg=BG_DARK, width=1).pack(side="left")
+
+        self.pomo_lbl_focus_dur = tk.Label(
+            pomo_row3, text=f"F:{_pomo_focus_dur//60}m", bg=BG_DARK,
+            fg=TEXT_DIM, font=("Segoe UI", 7), cursor="hand2")
+        self.pomo_lbl_focus_dur.pack(side="left", padx=(0, 4))
+        self.pomo_lbl_focus_dur.bind("<Button-1>", lambda _: self._pomo_edit_dur("focus"))
+
+        self.pomo_lbl_break_dur = tk.Label(
+            pomo_row3, text=f"D:{_pomo_break_dur//60}m", bg=BG_DARK,
+            fg=TEXT_DIM, font=("Segoe UI", 7), cursor="hand2")
+        self.pomo_lbl_break_dur.pack(side="left", padx=(0, 4))
+        self.pomo_lbl_break_dur.bind("<Button-1>", lambda _: self._pomo_edit_dur("break"))
+
+        self.pomo_lbl_long_dur = tk.Label(
+            pomo_row3, text=f"L:{_pomo_long_dur//60}m", bg=BG_DARK,
+            fg=TEXT_DIM, font=("Segoe UI", 7), cursor="hand2")
+        self.pomo_lbl_long_dur.pack(side="left", padx=(0, 4))
+        self.pomo_lbl_long_dur.bind("<Button-1>", lambda _: self._pomo_edit_dur("long"))
+
+        self.pomo_lbl_sessions = tk.Label(
+            pomo_row3, text=f"x{_pomo_long_every}", bg=BG_DARK,
+            fg=TEXT_DIM, font=("Segoe UI", 7), cursor="hand2")
+        self.pomo_lbl_sessions.pack(side="left")
+        self.pomo_lbl_sessions.bind("<Button-1>", lambda _: self._pomo_edit_dur("sessions"))
+
+        tk.Frame(self.detail, bg=BG_ACTIVE, height=1).pack(fill="x", padx=8, pady=(3, 0))
+
         # Barra inferior: pausa + cerrar
         btn_bar = tk.Frame(self.detail, bg=BG_DARK, pady=5)
         btn_bar.pack(fill="x", padx=8)
@@ -601,6 +852,58 @@ class DeskTimerApp:
         btn_settings.bind("<Button-1>", lambda _: self._show_settings())
         btn_settings.bind("<Enter>", lambda _: btn_settings.config(fg=ACCENT))
         btn_settings.bind("<Leave>", lambda _: btn_settings.config(fg=TEXT_DIM))
+
+        # ── Panel de tareas (alternativo a detail, se muestra al hover del icono) ──
+        self.task_panel = tk.Frame(root, bg=BG_DARK)
+
+        self._task_accent_sep = tk.Frame(self.task_panel, bg=ACCENT, height=1)
+        self._task_accent_sep.pack(fill="x")
+
+        task_hdr = tk.Frame(self.task_panel, bg=BG_DARK, pady=4)
+        task_hdr.pack(fill="x", padx=8)
+        self.lbl_task_hdr = tk.Label(task_hdr, text="TAREAS", bg=BG_DARK,
+                                     fg=TEXT_DIM, font=("Segoe UI", 7))
+        self.lbl_task_hdr.pack(side="left")
+
+        # Fila para añadir nueva tarea
+        task_add = tk.Frame(self.task_panel, bg=BG_CARD)
+        task_add.pack(fill="x", padx=8, pady=(0, 3))
+        self.task_entry_var = tk.StringVar()
+        self.task_entry = tk.Entry(
+            task_add, textvariable=self.task_entry_var,
+            bg=BG_CARD, fg=TEXT_MAIN, font=("Segoe UI", 9),
+            relief="flat", insertbackground=ACCENT,
+            selectbackground=ACCENT, selectforeground=BG_DARK
+        )
+        self.task_entry.pack(side="left", fill="x", expand=True, padx=(6, 0), pady=4)
+        self.task_entry.bind("<Return>", lambda _: self._task_add())
+        task_entry_placeholder = "Nueva tarea..."
+        self.task_entry.insert(0, task_entry_placeholder)
+        self.task_entry.config(fg=TEXT_DIM)
+
+        def _task_entry_focus_in(_e):
+            if self.task_entry_var.get() == task_entry_placeholder:
+                self.task_entry.delete(0, "end")
+                self.task_entry.config(fg=TEXT_MAIN)
+        def _task_entry_focus_out(_e):
+            if not self.task_entry_var.get():
+                self.task_entry.insert(0, task_entry_placeholder)
+                self.task_entry.config(fg=TEXT_DIM)
+
+        self.task_entry.bind("<FocusIn>",  _task_entry_focus_in)
+        self.task_entry.bind("<FocusOut>", _task_entry_focus_out)
+        self._task_entry_placeholder = task_entry_placeholder
+
+        btn_add_task = tk.Label(task_add, text="+", bg=BG_CARD, fg=ACCENT,
+                                font=("Segoe UI", 12, "bold"), cursor="hand2", padx=6)
+        btn_add_task.pack(side="right")
+        btn_add_task.bind("<Button-1>", lambda _: self._task_add())
+
+        tk.Frame(self.task_panel, bg=BG_ACTIVE, height=1).pack(fill="x", padx=8)
+
+        # Lista de tareas — altura dinámica, crece con el contenido
+        self.tasks_list_frame = tk.Frame(self.task_panel, bg=BG_DARK)
+        self.tasks_list_frame.pack(fill="x", padx=8, pady=(2, 4))
 
         # ── Pastilla vertical (bordes laterales, oculta al inicio) ────────────────
         self.pill_v = tk.Frame(root, bg=BG_DARK, cursor="fleur", width=PILL_V_W)
@@ -633,6 +936,9 @@ class DeskTimerApp:
         wh = self.root.winfo_height()
         return (wy + wh + 280) > (sh - 20)
 
+    def _active_panel(self):
+        return self.task_panel if self._task_mode else self.detail
+
     def _expand(self):
         if self._expanded:
             return
@@ -646,15 +952,15 @@ class DeskTimerApp:
             return
 
         self._expand_up = self._should_expand_up()
+        panel = self._active_panel()
 
         if self._expand_up:
-            # Fijar el borde inferior: Y + height debe quedar constante
             self._anchor_bottom_y = self._pre_expand_y + self._pre_expand_h
             self.pill.pack_forget()
-            self.detail.pack(fill="x")
+            panel.pack(fill="x")
             self.pill.pack(fill="x")
         else:
-            self.detail.pack(fill="x")
+            panel.pack(fill="x")
 
         self.root.wm_attributes("-alpha", ALPHA_EXPANDED)
         self.root.update_idletasks()
@@ -689,6 +995,25 @@ class DeskTimerApp:
               if self._snap_edge == 'right' else self._pre_expand_x)
         self.root.geometry(f"{new_w}x{new_h}+{nx}+{self._pre_expand_y}")
 
+    def _switch_panel_mode(self):
+        """Cambia entre panel de tiempo y panel de tareas mientras está expandido."""
+        old = self.detail if self._task_mode else self.task_panel
+        new = self._active_panel()
+        old.pack_forget()
+        if self._expand_up:
+            self.pill.pack_forget()
+            new.pack(fill="x")
+            self.pill.pack(fill="x")
+        else:
+            new.pack(fill="x")
+        self.root.update_idletasks()
+        new_h = self.root.winfo_reqheight()
+        if self._expand_up:
+            y = max(0, self._anchor_bottom_y - new_h)
+        else:
+            y = self._pre_expand_y
+        self.root.geometry(f"{WIDGET_W}x{new_h}+{self._pre_expand_x}+{y}")
+
     def _do_collapse(self):
         self._collapse_job = None
         if not self._expanded:
@@ -699,17 +1024,19 @@ class DeskTimerApp:
             self._expanded = False
             return
 
+        panel = self._active_panel()
         if self._expand_up:
-            self.detail.pack_forget()
+            panel.pack_forget()
             self.pill.pack_forget()
             self.pill.pack(fill="x")
         else:
-            self.detail.pack_forget()
+            panel.pack_forget()
 
         was_expand_up   = self._expand_up
         anchor_bottom   = self._anchor_bottom_y
         self._expanded  = False
         self._expand_up = False
+        self._task_mode = False   # resetear al colapsar
         self.root.wm_attributes("-alpha", ALPHA_COLLAPSED)
         self.root.update_idletasks()
         new_h = self.root.winfo_reqheight()
@@ -742,12 +1069,52 @@ class DeskTimerApp:
         except tk.TclError:
             return
 
+        # Detectar si el mouse está sobre el icono de tareas
+        want_task_mode = False
+        try:
+            bx = self.btn_task.winfo_rootx()
+            by = self.btn_task.winfo_rooty()
+            bw = max(self.btn_task.winfo_width(), 18)
+            bh = max(self.btn_task.winfo_height(), 18)
+            want_task_mode = inside and (bx <= px <= bx + bw and by <= py <= by + bh)
+        except Exception:
+            pass
+
+        # Detectar si el mouse está sobre nombre o tiempo (no sobre los botones ni el panel de tareas)
+        want_time_mode = False
+        try:
+            for w in (self.lbl_pill_name, self.lbl_pill_time):
+                wx2 = w.winfo_rootx()
+                wy2 = w.winfo_rooty()
+                ww2 = max(w.winfo_width(), 10)
+                wh2 = max(w.winfo_height(), 10)
+                if wx2 <= px <= wx2 + ww2 and wy2 <= py <= wy2 + wh2:
+                    want_time_mode = True
+                    break
+            want_time_mode = inside and want_time_mode
+        except Exception:
+            pass
+
         if not self._locked and not self._did_drag:
             if inside:
                 if self._collapse_job is not None:
                     self.root.after_cancel(self._collapse_job)
                     self._collapse_job = None
-                self._expand()
+                if self._expanded:
+                    # Cambiar a modo tareas si se hoverea el icono
+                    if want_task_mode and not self._task_mode:
+                        self._task_mode = True
+                        self._switch_panel_mode()
+                        self._rebuild_task_list()
+                    # Volver a modo tiempo si el mouse está en la pastilla (fuera del icono)
+                    elif want_time_mode and not want_task_mode and self._task_mode:
+                        self._task_mode = False
+                        self._switch_panel_mode()
+                else:
+                    self._task_mode = want_task_mode
+                    self._expand()
+                    if self._task_mode:
+                        self._rebuild_task_list()
             else:
                 if self._expanded and self._collapse_job is None:
                     self._collapse_job = self.root.after(COLLAPSE_DELAY, self._do_collapse)
@@ -814,17 +1181,18 @@ class DeskTimerApp:
             if self._collapse_job:
                 self.root.after_cancel(self._collapse_job)
                 self._collapse_job = None
+            panel = self._active_panel()
             if self._is_side_mode:
-                self.detail.pack_forget()
+                panel.pack_forget()
                 self.pill_v.pack_forget()
                 self.pill_v.pack(fill="both", expand=True)
             else:
                 if self._expand_up:
-                    self.detail.pack_forget()
+                    panel.pack_forget()
                     self.pill.pack_forget()
                     self.pill.pack(fill="x")
                 else:
-                    self.detail.pack_forget()
+                    panel.pack_forget()
             self._expanded  = False
             self._expand_up = False
             self.root.wm_attributes("-alpha", ALPHA_COLLAPSED)
@@ -884,6 +1252,7 @@ class DeskTimerApp:
         self.root.after(UI_REFRESH_MS, self._schedule_refresh)
 
     def _refresh(self):
+        _pomo_tick()
         polled = self.dll.GetCurrentDesktopNumber()
         with _lock:
             current   = _current_desk
@@ -913,6 +1282,13 @@ class DeskTimerApp:
         self.lbl_pill_name.config(text=desk_name, fg=pill_fg)
         self.lbl_pill_time.config(text=_fmt_time(secs), fg=pill_fg)
         self.btn_pause_pill.config(text=pause_icon, fg=pause_fg)
+
+        # Icono de tareas: mostrar cantidad de pendientes
+        with _task_lock:
+            pending = sum(1 for t in _tasks.get(current, []) if not t["done"])
+        task_icon_fg = ACCENT if pending > 0 else TEXT_DIM
+        self.btn_task.config(text=f"☑{pending}" if pending else "☑", fg=task_icon_fg)
+
         if self._is_side_mode:
             self._update_pill_v(desk_name, secs, pill_fg)
 
@@ -945,6 +1321,7 @@ class DeskTimerApp:
                                        text=f"  {_get_desk_name(desk)}")
                 row["lbl_time"].config(bg=BG_CARD, fg=TEXT_DIM,
                                        text=_fmt_time(hist.get(desk, 0)))
+            self._refresh_pomo()
             return
 
         # ── Vista del dia actual (viva) ───────────────────────────────────────
@@ -996,6 +1373,426 @@ class DeskTimerApp:
                 if row.get("bar_visible"):
                     row["bar_bg"].pack_forget()
                     row["bar_visible"] = False
+
+        self._refresh_pomo()
+
+    # ── Refresco Pomodoro ─────────────────────────────────────────────────────
+
+    def _pomo_urgency_color(self, remaining: float, total: int,
+                            base_color: str) -> str:
+        """Devuelve color según urgencia: normal → naranja → rojo."""
+        if total <= 0:
+            return base_color
+        ratio = remaining / total
+        if ratio > 0.5:
+            return base_color
+        if ratio > 0.2:
+            return "#f5a623"   # naranja
+        return TEXT_RST        # rojo
+
+    def _refresh_pomo(self):
+        with _pomo_lock:
+            active    = _pomo_active
+            running   = _pomo_running
+            phase     = _pomo_phase
+            remaining = _pomo_remaining
+            sound     = _pomo_sound
+
+        # Etiqueta y color base por fase
+        if phase == "focus":
+            base_color  = ACCENT
+            phase_label = "Enfoque"
+            total       = _pomo_focus_dur
+        elif phase == "break":
+            base_color  = TEXT_TIME
+            phase_label = "Descanso"
+            total       = _pomo_break_dur
+        else:
+            base_color  = TEXT_WARN
+            phase_label = "Desc. largo"
+            total       = _pomo_long_dur
+
+        if not active:
+            # Estado inactivo: todo en gris
+            self.pomo_dot.config(fg=TEXT_DIM)
+            self.pomo_phase_lbl.config(text="Pomodoro", fg=TEXT_DIM)
+            self.pomo_time_lbl.config(text="--:--", fg=TEXT_DIM)
+            self.pomo_play_btn.config(text="▶", fg=TEXT_DIM)
+            self.pomo_reset_btn.config(fg=TEXT_DIM)
+            self.pomo_dismiss_btn.config(fg=TEXT_DIM)
+            self.pomo_focus_sel.config(fg=TEXT_DIM, bg=BG_CARD)
+            self.pomo_break_sel.config(fg=TEXT_DIM, bg=BG_CARD)
+            self.pomo_pill_canvas.delete("all")
+        else:
+            # Color con gradiente de urgencia
+            disp_color = self._pomo_urgency_color(remaining, total, base_color)
+            if not running:
+                disp_color = TEXT_DIM
+
+            m, s     = divmod(max(0, int(remaining)), 60)
+            time_str = f"{m:02d}:{s:02d}"
+
+            self.pomo_dot.config(fg=disp_color)
+            self.pomo_phase_lbl.config(text=phase_label, fg=TEXT_MAIN)
+            self.pomo_time_lbl.config(text=time_str, fg=disp_color)
+            self.pomo_play_btn.config(
+                text="⏸" if running else "▶",
+                fg=TEXT_DIM if running else base_color
+            )
+            self.pomo_reset_btn.config(fg=TEXT_DIM)
+            self.pomo_dismiss_btn.config(fg=TEXT_DIM)
+            self.pomo_focus_sel.config(
+                fg=ACCENT    if phase == "focus" else TEXT_DIM,
+                bg=BG_ACTIVE if phase == "focus" else BG_CARD
+            )
+            self.pomo_break_sel.config(
+                fg=TEXT_TIME if phase != "focus" else TEXT_DIM,
+                bg=BG_ACTIVE if phase != "focus" else BG_CARD
+            )
+            self._draw_pomo_pill(remaining, total, disp_color, m)
+
+        # Sonido
+        self.pomo_sound_btn.config(
+            text="🔔" if sound else "🔕",
+            fg=ACCENT if sound else TEXT_DIM
+        )
+
+    def _draw_pomo_pill(self, remaining: float, total: int,
+                        color: str, minutes: int):
+        c = self.pomo_pill_canvas
+        c.delete("all")
+        ratio = max(0.0, min(1.0, remaining / total)) if total > 0 else 0.0
+        c.create_arc(3, 3, 23, 23, start=90, extent=359.9,
+                     outline=BG_CARD, width=2, style="arc")
+        if ratio > 0.005:
+            c.create_arc(3, 3, 23, 23, start=90,
+                         extent=-round(359.9 * ratio),
+                         outline=color, width=2, style="arc")
+        c.create_text(13, 13, text=str(minutes),
+                      fill=color, font=("Consolas", 8, "bold"))
+
+    # ── Acciones Pomodoro ─────────────────────────────────────────────────────
+
+    def _pomo_toggle_play(self):
+        global _pomo_active, _pomo_running, _pomo_last_tick
+        global _pomo_phase, _pomo_remaining
+        with _pomo_lock:
+            if not _pomo_active:
+                _pomo_active    = True
+                _pomo_phase     = "focus"
+                _pomo_remaining = float(_pomo_focus_dur)
+                _pomo_running   = True
+                _pomo_last_tick = time.monotonic()
+            elif _pomo_running:
+                _pomo_running = False
+            else:
+                _pomo_running   = True
+                _pomo_last_tick = time.monotonic()
+
+    def _pomo_reset_phase(self):
+        global _pomo_remaining, _pomo_last_tick
+        with _pomo_lock:
+            if _pomo_phase == "focus":
+                _pomo_remaining = float(_pomo_focus_dur)
+            elif _pomo_phase == "break":
+                _pomo_remaining = float(_pomo_break_dur)
+            else:
+                _pomo_remaining = float(_pomo_long_dur)
+            if _pomo_running:
+                _pomo_last_tick = time.monotonic()
+
+    def _pomo_dismiss(self):
+        global _pomo_active, _pomo_running, _pomo_phase, _pomo_remaining
+        with _pomo_lock:
+            _pomo_active    = False
+            _pomo_running   = False
+            _pomo_phase     = "focus"
+            _pomo_remaining = float(_pomo_focus_dur)
+
+    def _pomo_set_phase(self, phase: str):
+        global _pomo_phase, _pomo_remaining, _pomo_last_tick, _pomo_active, _pomo_running
+        with _pomo_lock:
+            if not _pomo_active:
+                _pomo_active    = True
+                _pomo_running   = True
+                _pomo_last_tick = time.monotonic()
+            _pomo_phase = phase
+            if phase == "focus":
+                _pomo_remaining = float(_pomo_focus_dur)
+            elif phase == "break":
+                _pomo_remaining = float(_pomo_break_dur)
+            else:
+                _pomo_remaining = float(_pomo_long_dur)
+            if _pomo_running:
+                _pomo_last_tick = time.monotonic()
+
+    def _pomo_toggle_sound(self):
+        global _pomo_sound
+        with _pomo_lock:
+            _pomo_sound = not _pomo_sound
+        save_settings()
+
+    def _pomo_edit_dur(self, kind: str):
+        global _pomo_focus_dur, _pomo_break_dur, _pomo_long_dur, _pomo_long_every
+        labels = {"focus": "Enfoque (minutos)", "break": "Descanso (minutos)",
+                  "long": "Descanso largo (minutos)", "sessions": "Sesiones para descanso largo"}
+        defaults = {"focus": _pomo_focus_dur // 60, "break": _pomo_break_dur // 60,
+                    "long": _pomo_long_dur // 60, "sessions": _pomo_long_every}
+        result = sd.askinteger("Pomodoro — " + labels[kind], labels[kind],
+                               initialvalue=defaults[kind], minvalue=1, maxvalue=999,
+                               parent=self.root)
+        if result is None:
+            return
+        with _pomo_lock:
+            if kind == "focus":
+                _pomo_focus_dur = result * 60
+            elif kind == "break":
+                _pomo_break_dur = result * 60
+            elif kind == "long":
+                _pomo_long_dur = result * 60
+            else:
+                _pomo_long_every = result
+        # Actualizar etiquetas
+        self.pomo_lbl_focus_dur.config(text=f"F:{_pomo_focus_dur//60}m")
+        self.pomo_lbl_break_dur.config(text=f"D:{_pomo_break_dur//60}m")
+        self.pomo_lbl_long_dur.config(text=f"L:{_pomo_long_dur//60}m")
+        self.pomo_lbl_sessions.config(text=f"x{_pomo_long_every}")
+        save_settings()
+
+    # ── To-Do List ────────────────────────────────────────────────────────────
+
+    def _task_add(self):
+        text = self.task_entry_var.get().strip()
+        if not text or text == self._task_entry_placeholder:
+            return
+        with _lock:
+            desk = _current_desk
+        today = str(date.today())
+        task = {"id": f"{desk}_{time.time()}", "text": text,
+                "done": False, "pinned": False, "date_done": None}
+        with _task_lock:
+            lst = _tasks.setdefault(desk, [])
+            # Insertar antes de la primera completada (o al inicio si no hay)
+            idx = next((i for i, t in enumerate(lst) if t["done"]), len(lst))
+            # Insertar al inicio del grupo incompleto
+            first_unpinned = next((i for i, t in enumerate(lst)
+                                   if not t["pinned"] and not t["done"]), idx)
+            lst.insert(first_unpinned, task)
+        # Limpiar entrada y devolver foco para siguiente tarea
+        self.task_entry.delete(0, "end")
+        self.task_entry.config(fg=TEXT_MAIN)
+        self.task_entry.focus_set()
+        save_tasks()
+        self._rebuild_task_list()
+
+    def _task_toggle_done(self, desk: int, task_id: str):
+        today = str(date.today())
+        with _task_lock:
+            lst = _tasks.get(desk, [])
+            for t in lst:
+                if t["id"] == task_id:
+                    t["done"] = not t["done"]
+                    t["date_done"] = today if t["done"] else None
+                    break
+        save_tasks()
+        self._rebuild_task_list()
+
+    def _task_toggle_pin(self, desk: int, task_id: str):
+        with _task_lock:
+            lst = _tasks.get(desk, [])
+            for t in lst:
+                if t["id"] == task_id:
+                    t["pinned"] = not t["pinned"]
+                    break
+        save_tasks()
+        self._rebuild_task_list()
+
+    def _task_delete(self, desk: int, task_id: str):
+        with _task_lock:
+            lst = _tasks.get(desk, [])
+            _tasks[desk] = [t for t in lst if t["id"] != task_id]
+        save_tasks()
+        self._rebuild_task_list()
+
+    def _task_move(self, desk: int, task_id: str, direction: int, rebuild: bool = True):
+        """Mueve la tarea +1 (abajo) o -1 (arriba) dentro de su grupo."""
+        with _task_lock:
+            lst = _tasks.get(desk, [])
+            idx = next((i for i, t in enumerate(lst) if t["id"] == task_id), None)
+            if idx is None:
+                return
+            task = lst[idx]
+            # Solo mover entre tareas del mismo grupo (pinned, normal o done)
+            group = [i for i, t in enumerate(lst)
+                     if t["done"] == task["done"] and t["pinned"] == task["pinned"]]
+            pos_in_group = group.index(idx)
+            new_pos = pos_in_group + direction
+            if new_pos < 0 or new_pos >= len(group):
+                return
+            other_idx = group[new_pos]
+            lst[idx], lst[other_idx] = lst[other_idx], lst[idx]
+        if rebuild:
+            save_tasks()
+            self._rebuild_task_list()
+
+    def _task_rename(self, desk: int, task_id: str, lbl: tk.Label):
+        """Inline rename de una tarea."""
+        with _task_lock:
+            task = next((t for t in _tasks.get(desk, []) if t["id"] == task_id), None)
+        if task is None:
+            return
+        lbl.pack_forget()
+        var = tk.StringVar(value=task["text"])
+        entry = tk.Entry(lbl.master, textvariable=var, bg=BG_ACTIVE, fg=TEXT_MAIN,
+                         font=("Segoe UI", 9), relief="flat",
+                         insertbackground=ACCENT, width=18)
+        entry.pack(side="left", fill="x", expand=True)
+        entry.select_range(0, "end")
+        entry.focus_set()
+
+        def confirm(_=None):
+            new_text = var.get().strip()
+            if new_text:
+                with _task_lock:
+                    for t in _tasks.get(desk, []):
+                        if t["id"] == task_id:
+                            t["text"] = new_text
+                            break
+                save_tasks()
+            entry.destroy()
+            lbl.pack(side="left", fill="x", expand=True)
+            self._rebuild_task_list()
+
+        entry.bind("<Return>",   confirm)
+        entry.bind("<Escape>",   confirm)
+        entry.bind("<FocusOut>", confirm)
+
+    def _task_drag_start(self, event, desk: int, task_id: str):
+        self._drag_id     = task_id
+        self._drag_desk   = desk
+        self._drag_last_y = event.y_root
+        self._drag_moved  = False
+
+    def _task_drag_motion(self, event, desk: int, task_id: str):
+        if self._drag_id != task_id:
+            return
+        dy = event.y_root - self._drag_last_y
+        ROW_H = 22   # altura aproximada de cada fila
+        if abs(dy) >= ROW_H:
+            self._drag_moved = True
+            direction = 1 if dy > 0 else -1
+            # No reconstruir durante el arrastre para mantener el binding activo
+            self._task_move(desk, task_id, direction, rebuild=False)
+            self._drag_last_y = event.y_root
+
+    def _task_drag_end(self, desk: int, task_id: str):
+        if self._drag_id == task_id:
+            if self._drag_moved:
+                # Guardar y reconstruir ahora que terminó el arrastre
+                save_tasks()
+                self._rebuild_task_list()
+            else:
+                # Click sin arrastre: no hacer nada (el botón ☐ se encarga del done)
+                pass
+        self._drag_id    = None
+        self._drag_moved = False
+
+    def _rebuild_task_list(self):
+        """Reconstruye la lista visual de tareas del escritorio actual."""
+        with _lock:
+            desk = _current_desk
+
+        self.lbl_task_hdr.config(text=f"TAREAS — {_get_desk_name(desk)}")
+
+        for w in self.tasks_list_frame.winfo_children():
+            w.destroy()
+        self.task_rows.clear()
+
+        tasks = _task_sorted(desk)
+        if not tasks:
+            tk.Label(self.tasks_list_frame, text="Sin tareas",
+                     bg=BG_DARK, fg=TEXT_DIM, font=("Segoe UI", 8)).pack(pady=4)
+            return
+
+        font_strike = tkfont.Font(family="Segoe UI", size=9, overstrike=True)
+        font_normal = ("Segoe UI", 9)
+        shown_sep   = False
+
+        for task in tasks:
+            tid  = task["id"]
+            done = task["done"]
+            pin  = task["pinned"]
+
+            if done and not shown_sep:
+                sep = tk.Frame(self.tasks_list_frame, bg=BG_ACTIVE, height=1)
+                sep.pack(fill="x", pady=(2, 2))
+                shown_sep = True
+
+            bg  = BG_ACTIVE if pin and not done else BG_CARD
+            row = tk.Frame(self.tasks_list_frame, bg=bg)
+            row.pack(fill="x", pady=1)
+
+            # ── Izquierda: drag handle (arrastre = reordenar) ────────────────
+            if not done:
+                drag_lbl = tk.Label(row, text="⠿", bg=bg, fg=TEXT_DIM,
+                                    font=("Segoe UI", 11), cursor="fleur", padx=3)
+                drag_lbl.pack(side="left")
+                drag_lbl.bind("<ButtonPress-1>",
+                              lambda e, d=desk, t=tid: self._task_drag_start(e, d, t))
+                drag_lbl.bind("<B1-Motion>",
+                              lambda e, d=desk, t=tid: self._task_drag_motion(e, d, t))
+                drag_lbl.bind("<ButtonRelease-1>",
+                              lambda e, d=desk, t=tid: self._task_drag_end(d, t))
+            else:
+                sp = tk.Label(row, text=" ", bg=bg, padx=3)
+                sp.pack(side="left")
+
+            # ── Botón completar (☐/☑) ─────────────────────────────────────────
+            done_lbl = tk.Label(row, text="☑" if done else "☐", bg=bg,
+                                fg=TEXT_DIM if done else TEXT_MAIN,
+                                font=("Segoe UI", 9), cursor="hand2", padx=2)
+            done_lbl.pack(side="left")
+            done_lbl.bind("<Button-1>",
+                          lambda _e, d=desk, t=tid: self._task_toggle_done(d, t))
+
+            # ── Centro: nombre (click = renombrar) ───────────────────────────
+            txt_fg   = TEXT_DIM if done else TEXT_MAIN
+            txt_font = font_strike if done else font_normal
+            OVERHEAD = 90  # drag + checkbox + pin + del + paddings
+            txt_lbl  = tk.Label(row, text=task["text"], bg=bg, fg=txt_fg, font=txt_font,
+                                anchor="w", cursor="hand2", justify="left",
+                                wraplength=WIDGET_W - OVERHEAD)
+            txt_lbl.pack(side="left", fill="x", expand=True)
+            txt_lbl.bind("<Button-1>",
+                         lambda _e, d=desk, t=tid, l=txt_lbl: self._task_rename(d, t, l))
+
+            # ── Derecha: pin (📌) → después X ────────────────────────────────
+            pin_lbl = tk.Label(row, text="📌" if pin else "📍", bg=bg,
+                               fg=ACCENT if pin else TEXT_DIM,
+                               font=("Segoe UI", 9), cursor="hand2", padx=2)
+            pin_lbl.pack(side="right")
+            pin_lbl.bind("<Button-1>",
+                         lambda _e, d=desk, t=tid: self._task_toggle_pin(d, t))
+
+            del_lbl = tk.Label(row, text="✕", bg=bg, fg=TEXT_DIM,
+                               font=("Segoe UI", 8), cursor="hand2", padx=2)
+            del_lbl.pack(side="right")
+            del_lbl.bind("<Button-1>",
+                         lambda _e, d=desk, t=tid: self._task_delete(d, t))
+            del_lbl.bind("<Enter>", lambda _e, l=del_lbl: l.config(fg=TEXT_RST))
+            del_lbl.bind("<Leave>", lambda _e, l=del_lbl: l.config(fg=TEXT_DIM))
+
+            self.task_rows.append({"frame": row, "id": tid})
+
+        # Ajustar geometría de la ventana al nuevo contenido
+        if self._expanded and self._task_mode:
+            self.root.update_idletasks()
+            new_h = self.root.winfo_reqheight()
+            if self._expand_up:
+                y = max(0, self._anchor_bottom_y - new_h)
+            else:
+                y = self._pre_expand_y
+            self.root.geometry(f"{WIDGET_W}x{new_h}+{self._pre_expand_x}+{y}")
 
     def _update_pill_v(self, name: str, secs: float, color: str):
         """Actualiza el canvas de la pastilla vertical (bordes laterales).
@@ -1264,6 +2061,8 @@ class DeskTimerApp:
         """Reconfigura los widgets estáticos que usan ACCENT."""
         if hasattr(self, "_accent_sep"):
             self._accent_sep.config(bg=ACCENT)
+        if hasattr(self, "_task_accent_sep"):
+            self._task_accent_sep.config(bg=ACCENT)
 
     # ── Acciones ──────────────────────────────────────────────────────────────
 
@@ -1371,6 +2170,7 @@ def main():
     _desk_seconds  = load_today()    # continua desde donde se dejó hoy
     _desk_names.update(load_names())
     _desk_goals.update(load_goals())
+    _tasks.update(load_tasks())
     load_settings()
 
     loaded = sum(1 for v in _desk_seconds.values() if v > 0)

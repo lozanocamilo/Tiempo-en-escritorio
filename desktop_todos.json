@@ -1,0 +1,123 @@
+{
+  "_last_date": "2026-03-27",
+  "0": [
+    {
+      "text": "Revisar conceptos de Nomina",
+      "done": false,
+      "active": false
+    },
+    {
+      "text": "Llenar Tabla",
+      "done": false,
+      "active": false
+    },
+    {
+      "text": "Revisar Landing",
+      "done": false,
+      "active": false
+    },
+    {
+      "text": "Revisar memoria del servidor",
+      "done": true,
+      "active": false
+    },
+    {
+      "text": "Borrar los eventos que están en silvania",
+      "done": true,
+      "active": false
+    }
+  ],
+  "2": [
+    {
+      "text": "Subis historia editada con los video a ip",
+      "done": false
+    },
+    {
+      "text": "Preguntar a Marolyn como va la campaña de verruga",
+      "done": false
+    },
+    {
+      "text": "Revisar Campaña de Excellence",
+      "done": false
+    },
+    {
+      "text": "Hacer ruido en excellence",
+      "done": false
+    },
+    {
+      "text": "Decirle a la señora olga que la Parrilla de contenido ya esta en bindeg Hub",
+      "done": false
+    },
+    {
+      "text": "Subir video de Reel de bindeg",
+      "done": false
+    },
+    {
+      "text": "Reunión de Mes con Community",
+      "done": false
+    },
+    {
+      "text": "Revisar Correo de Imaginación",
+      "done": false
+    }
+  ],
+  "3": [
+    {
+      "text": "Pasar de SupaBase a FireFoo",
+      "done": false,
+      "active": false
+    },
+    {
+      "text": "Actualizar Contenido de la Web",
+      "done": false,
+      "active": false
+    },
+    {
+      "text": "Actualizar DeskTimer",
+      "done": false,
+      "active": false
+    },
+    {
+      "text": "Actualizar Bindeg Hub",
+      "done": true,
+      "active": false
+    },
+    {
+      "text": "Base de datos",
+      "done": true,
+      "active": false
+    }
+  ],
+  "1": [
+    {
+      "text": "Escribirle a Anyul lo de el lugar de Casa Pura",
+      "done": false
+    },
+    {
+      "text": "revisar el eventod de wendy",
+      "done": false
+    },
+    {
+      "text": "Recordar a brandon en la mañana la subida de orden landing",
+      "done": false
+    },
+    {
+      "text": "Avisar a golden car cita el sabado a las 10am",
+      "done": false
+    },
+    {
+      "text": "cortarme el cabello",
+      "done": false
+    },
+    {
+      "text": "Carlos, Golden Car",
+      "done": true
+    }
+  ],
+  "4": [
+    {
+      "text": "Udemy",
+      "done": false
+    }
+  ]
+}
