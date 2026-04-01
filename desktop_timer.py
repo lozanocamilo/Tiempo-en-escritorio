@@ -52,6 +52,7 @@ IDLE_RESUME_AT  = 30     # segundos de actividad para reanudar desde idle
 ALPHA_COLLAPSED = 0.30
 ALPHA_EXPANDED  = 0.95
 WIDGET_W        = 295    # ancho fijo (ampliado para nuevos iconos en pastilla)
+PILL_PINS_W     = 200    # ancho extra cuando hay tareas fijadas visibles en pastilla
 PILL_V_W        = 44     # ancho de la pastilla vertical (bordes laterales)
 PILL_V_H        = 180    # alto fijo del canvas colapsado (cubre nombres largos)
 
@@ -613,7 +614,8 @@ class DeskTimerApp:
         self._drag_moved       = False  # True si se movió al menos un paso
         self.desk_rows: dict[int, dict] = {}
         self.task_rows: list[dict]      = []  # filas del panel de tareas
-        self._today = date.today()            # para detectar cambio de día
+        self._today        = date.today()       # para detectar cambio de día
+        self._pins_showing = False             # True cuando hay tareas fijadas en pastilla
 
         self.root = tk.Tk()
         self._build_ui()
@@ -636,9 +638,29 @@ class DeskTimerApp:
         root.wm_attributes("-alpha", ALPHA_COLLAPSED)
         root.resizable(False, False)
 
-        # ── Vista colapsada: pastilla ──────────────────────────────────────────
-        self.pill = tk.Frame(root, bg=BG_DARK, pady=5, padx=8, cursor="fleur")
-        self.pill.pack(fill="x")
+        # ── Vista colapsada: fila pill + extensión de pins ────────────────────
+        # _pill_row contiene la pill principal (col 0, ancho fijo WIDGET_W)
+        # y el label de tareas fijadas (col 1, ancho variable PILL_PINS_W)
+        self._pill_row = tk.Frame(root, bg=BG_DARK)
+        self._pill_row.pack(fill="x")
+        self._pill_row.columnconfigure(0, weight=0)
+        self._pill_row.columnconfigure(1, weight=0)
+        self._pill_row.bind("<ButtonPress-1>",  self._start_drag)
+        self._pill_row.bind("<B1-Motion>",       self._do_drag)
+        self._pill_row.bind("<ButtonRelease-1>", self._end_drag)
+
+        # Tareas fijadas — columna 1 de _pill_row (fuera del pill, nunca afecta al layout interno)
+        self.lbl_pill_pins = tk.Label(
+            self._pill_row, text="", bg=BG_DARK, fg=ACCENT,
+            font=("Segoe UI", 8), anchor="w", padx=8
+        )
+        self.lbl_pill_pins.grid(row=0, column=1, sticky="nsew")
+        self.lbl_pill_pins.bind("<ButtonPress-1>",  self._start_drag)
+        self.lbl_pill_pins.bind("<B1-Motion>",       self._do_drag)
+        self.lbl_pill_pins.bind("<ButtonRelease-1>", self._end_drag)
+
+        self.pill = tk.Frame(self._pill_row, bg=BG_DARK, pady=5, padx=8, cursor="fleur")
+        self.pill.grid(row=0, column=0, sticky="nsew")
         self.pill.bind("<ButtonPress-1>", self._start_drag)
         self.pill.bind("<B1-Motion>",     self._do_drag)
 
@@ -677,7 +699,7 @@ class DeskTimerApp:
         self._pomo_detail_active = False
 
         self.lbl_pill_time = tk.Label(
-            self.pill, text="00:00", width=7,
+            self.pill, text="00:00",
             bg=BG_DARK, fg=ACCENT, font=FONT_PILL, anchor="e"
         )
         self.lbl_pill_time.pack(side="right")
@@ -689,7 +711,7 @@ class DeskTimerApp:
             self.pill, text="Escritorio 1",
             bg=BG_DARK, fg=ACCENT, font=FONT_PILL, anchor="w"
         )
-        self.lbl_pill_name.pack(side="left", fill="x", expand=True)
+        self.lbl_pill_name.pack(side="left")
         self.lbl_pill_name.bind("<ButtonPress-1>",  self._start_drag)
         self.lbl_pill_name.bind("<B1-Motion>",      self._do_drag)
         self.lbl_pill_name.bind("<ButtonRelease-1>", self._end_drag)
@@ -930,9 +952,11 @@ class DeskTimerApp:
     def _position_top_right(self):
         self.root.update_idletasks()
         sw = self.root.winfo_screenwidth()
-        x  = sw - WIDGET_W - 12
+        w  = self.root.winfo_reqwidth()
+        h  = self.root.winfo_reqheight()
+        x  = sw - w - 12
         y  = 8
-        self.root.geometry(f"{WIDGET_W}x{self.root.winfo_reqheight()}+{x}+{y}")
+        self.root.geometry(f"{w}x{h}+{x}+{y}")
 
     # ── Expand / Collapse ─────────────────────────────────────────────────────
 
@@ -965,9 +989,9 @@ class DeskTimerApp:
 
         if self._expand_up:
             self._anchor_bottom_y = self._pre_expand_y + self._pre_expand_h
-            self.pill.pack_forget()
+            self._pill_row.pack_forget()
             panel.pack(fill="x")
-            self.pill.pack(fill="x")
+            self._pill_row.pack(fill="x")
         else:
             panel.pack(fill="x")
 
@@ -1010,9 +1034,9 @@ class DeskTimerApp:
         new = self._active_panel()
         old.pack_forget()
         if self._expand_up:
-            self.pill.pack_forget()
+            self._pill_row.pack_forget()
             new.pack(fill="x")
-            self.pill.pack(fill="x")
+            self._pill_row.pack(fill="x")
         else:
             new.pack(fill="x")
         self.root.update_idletasks()
@@ -1036,16 +1060,17 @@ class DeskTimerApp:
         panel = self._active_panel()
         if self._expand_up:
             panel.pack_forget()
-            self.pill.pack_forget()
-            self.pill.pack(fill="x")
+            self._pill_row.pack_forget()
+            self._pill_row.pack(fill="x")
         else:
             panel.pack_forget()
 
         was_expand_up   = self._expand_up
         anchor_bottom   = self._anchor_bottom_y
-        self._expanded  = False
-        self._expand_up = False
-        self._task_mode = False   # resetear al colapsar
+        self._expanded      = False
+        self._expand_up     = False
+        self._task_mode     = False   # resetear al colapsar
+        self._pins_showing  = False   # forzar recalculo del ancho al siguiente refresh
         self.root.wm_attributes("-alpha", ALPHA_COLLAPSED)
         self.root.update_idletasks()
         new_h = self.root.winfo_reqheight()
@@ -1054,8 +1079,9 @@ class DeskTimerApp:
             y = anchor_bottom - new_h
         else:
             y = self._pre_expand_y
-        self.root.geometry(
-            f"{WIDGET_W}x{new_h}+{self._pre_expand_x}+{y}")
+        # Restaurar al ancho del contenido en la MISMA posición X donde estaba antes de expandir
+        new_w = self.root.winfo_reqwidth()
+        self.root.geometry(f"{new_w}x{new_h}+{self._pre_expand_x}+{y}")
 
     def _collapse_side(self):
         """Colapsar al estado de pastilla vertical estrecha."""
@@ -1214,8 +1240,8 @@ class DeskTimerApp:
             else:
                 if self._expand_up:
                     panel.pack_forget()
-                    self.pill.pack_forget()
-                    self.pill.pack(fill="x")
+                    self._pill_row.pack_forget()
+                    self._pill_row.pack(fill="x")
                 else:
                     panel.pack_forget()
             self._expanded  = False
@@ -1227,7 +1253,7 @@ class DeskTimerApp:
         # Cambiar modo (pill ↔ pill_v) según tipo de borde, SIN mover la ventana
         if new_is_side and not self._is_side_mode:
             self._is_side_mode = True
-            self.pill.pack_forget()
+            self._pill_row.pack_forget()
             self.canvas_v.config(height=PILL_V_H)
             self.pill_v.pack(fill="both", expand=True)
             self.root.update_idletasks()
@@ -1235,7 +1261,8 @@ class DeskTimerApp:
         elif not new_is_side and self._is_side_mode:
             self._is_side_mode = False
             self.pill_v.pack_forget()
-            self.pill.pack(fill="x")
+            self._pill_row.pack(fill="x")
+            self._pins_showing = False   # forzar recalculo de ancho al volver de modo lateral
             self.root.update_idletasks()
             self.root.geometry(f"{WIDGET_W}x{self.root.winfo_reqheight()}+{wx}+{wy}")
 
@@ -1409,6 +1436,58 @@ class DeskTimerApp:
                     row["bar_visible"] = False
 
         self._refresh_pomo()
+        self._update_pill_pins()
+
+    # ── Tareas fijadas en pastilla ────────────────────────────────────────────
+
+    def _update_pill_pins(self):
+        """Actualiza el label de tareas fijadas y redimensiona el root si cambia el estado."""
+        with _lock:
+            desk = _current_desk
+        with _task_lock:
+            pinned = [t["text"] for t in _tasks.get(desk, [])
+                      if t.get("pinned") and not t.get("done")]
+
+        if not pinned:
+            text = ""
+        else:
+            MAX_CHARS = 30
+            parts: list[str] = []
+            total = 0
+            for txt in pinned:
+                if total + len(txt) > MAX_CHARS:
+                    gap = MAX_CHARS - total
+                    if gap > 3:
+                        parts.append(txt[:gap - 1] + "…")
+                    elif not parts:
+                        parts.append(txt[:MAX_CHARS - 1] + "…")
+                    break
+                parts.append(txt)
+                total += len(txt) + 3   # 3 = separador " · "
+            text = "  📌 " + "  ·  ".join(parts)
+
+        # Actualizar color por si ACCENT cambió en settings
+        self.lbl_pill_pins.config(text=text, fg=ACCENT)
+
+        has_pins = bool(text)
+        if has_pins == self._pins_showing:
+            return   # sin cambio → no tocar geometría
+
+        self._pins_showing = has_pins
+
+        # Solo redimensionar en modo pastilla (no expandido, no lateral)
+        if self._expanded or self._is_side_mode:
+            return
+
+        self.root.update_idletasks()
+        new_w     = self.root.winfo_reqwidth()
+        h         = self.root.winfo_height()
+        y         = self.root.winfo_y()
+        # Anclar el BORDE DERECHO: la ventana crece/encoge hacia la izquierda
+        cur_right = self.root.winfo_x() + self.root.winfo_width()
+        new_x     = cur_right - new_w
+        self.root.geometry(f"{new_w}x{h}+{new_x}+{y}")
+        # NO tocar _pre_expand_x aquí: eso lo gestiona _expand al hacer hover
 
     # ── Refresco Pomodoro ─────────────────────────────────────────────────────
 

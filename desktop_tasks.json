@@ -6,6 +6,13 @@
       "done": false,
       "pinned": false,
       "date_done": null
+    },
+    {
+      "id": "3_1775053838.5184672",
+      "text": "Terminar pagina web IDIM",
+      "done": false,
+      "pinned": false,
+      "date_done": null
     }
   ],
   "1": [
@@ -13,7 +20,7 @@
       "id": "1_1775051574.3642573",
       "text": "Hablar con Marollyn",
       "done": false,
-      "pinned": false,
+      "pinned": true,
       "date_done": null
     },
     {
@@ -32,6 +39,13 @@
     }
   ],
   "2": [
+    {
+      "id": "2_1775053924.0736828",
+      "text": "Revisar Facebook de IP",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    },
     {
       "id": "2_1774986245.2185993",
       "text": "Organizar Videos De IP de abril",
@@ -52,7 +66,7 @@
       "id": "0_1775051541.0953002",
       "text": "Alianza",
       "done": false,
-      "pinned": false,
+      "pinned": true,
       "date_done": null
     },
     {
