@@ -612,6 +612,7 @@ class DeskTimerApp:
         self._drag_moved       = False  # True si se movió al menos un paso
         self.desk_rows: dict[int, dict] = {}
         self.task_rows: list[dict]      = []  # filas del panel de tareas
+        self._today = date.today()            # para detectar cambio de día
 
         self.root = tk.Tk()
         self._build_ui()
@@ -1125,6 +1126,22 @@ class DeskTimerApp:
             else:
                 if self._expanded and self._collapse_job is None:
                     self._collapse_job = self.root.after(COLLAPSE_DELAY, self._do_collapse)
+        elif self._locked and not self._did_drag:
+            # Bloqueado: solo el icono de tareas activa el panel
+            if inside and want_task_mode:
+                if self._collapse_job is not None:
+                    self.root.after_cancel(self._collapse_job)
+                    self._collapse_job = None
+                if not self._expanded:
+                    self._task_mode = True
+                    self._expand()
+                    self._rebuild_task_list()
+                elif not self._task_mode:
+                    self._task_mode = True
+                    self._switch_panel_mode()
+                    self._rebuild_task_list()
+            elif not inside and self._expanded and self._task_mode and self._collapse_job is None:
+                self._collapse_job = self.root.after(COLLAPSE_DELAY, self._do_collapse)
 
         self.root.after(HOVER_CHECK_MS, self._check_hover)
 
@@ -1259,6 +1276,15 @@ class DeskTimerApp:
         self.root.after(UI_REFRESH_MS, self._schedule_refresh)
 
     def _refresh(self):
+        # ── Detectar cambio de día → reset automático de contadores ──────────
+        today = date.today()
+        if today != self._today:
+            self._today = today
+            reset_today()
+            with _task_lock:
+                _tasks.clear()
+                _tasks.update(load_tasks())
+
         _pomo_tick()
         polled = self.dll.GetCurrentDesktopNumber()
         with _lock:
@@ -1621,6 +1647,43 @@ class DeskTimerApp:
         save_tasks()
         self._rebuild_task_list()
 
+    def _task_move_to_desk(self, desk: int, task_id: str, target_desk: int):
+        """Mueve una tarea a otro escritorio virtual."""
+        with _task_lock:
+            lst = _tasks.get(desk, [])
+            task = next((t for t in lst if t["id"] == task_id), None)
+            if task is None:
+                return
+            _tasks[desk] = [t for t in lst if t["id"] != task_id]
+            _tasks.setdefault(target_desk, []).append(task)
+        save_tasks()
+        self._rebuild_task_list()
+
+    def _task_show_move_menu(self, event, desk: int, task_id: str):
+        """Muestra un menú contextual para mover la tarea a otro escritorio."""
+        try:
+            count = self.dll.GetDesktopCount()
+        except Exception:
+            count = MAX_DESKTOPS
+        menu = tk.Menu(self.root, tearoff=0, bg=BG_CARD, fg=TEXT_MAIN,
+                       activebackground=BG_ACTIVE, activeforeground=ACCENT,
+                       font=("Segoe UI", 9))
+        added = 0
+        for i in range(count):
+            if i != desk:
+                name = _get_desk_name(i)
+                menu.add_command(
+                    label=f"{i + 1}  {name}",
+                    command=lambda t=i: self._task_move_to_desk(desk, task_id, t)
+                )
+                added += 1
+        if added == 0:
+            return
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+
     def _task_move(self, desk: int, task_id: str, direction: int, rebuild: bool = True):
         """Mueve la tarea +1 (abajo) o -1 (arriba) dentro de su grupo."""
         with _task_lock:
@@ -1765,7 +1828,7 @@ class DeskTimerApp:
             # ── Centro: nombre (click = renombrar) ───────────────────────────
             txt_fg   = TEXT_DIM if done else TEXT_MAIN
             txt_font = font_strike if done else font_normal
-            OVERHEAD = 90  # drag + checkbox + pin + del + paddings
+            OVERHEAD = 110  # drag + checkbox + pin + move + del + paddings
             txt_lbl  = tk.Label(row, text=task["text"], bg=bg, fg=txt_fg, font=txt_font,
                                 anchor="w", cursor="hand2", justify="left",
                                 wraplength=WIDGET_W - OVERHEAD)
@@ -1773,13 +1836,22 @@ class DeskTimerApp:
             txt_lbl.bind("<Button-1>",
                          lambda _e, d=desk, t=tid, l=txt_lbl: self._task_rename(d, t, l))
 
-            # ── Derecha: pin (📌) → después X ────────────────────────────────
+            # ── Derecha: pin (📌) → mover escritorio → X ─────────────────────
             pin_lbl = tk.Label(row, text="📌" if pin else "📍", bg=bg,
                                fg=ACCENT if pin else TEXT_DIM,
                                font=("Segoe UI", 9), cursor="hand2", padx=2)
             pin_lbl.pack(side="right")
             pin_lbl.bind("<Button-1>",
                          lambda _e, d=desk, t=tid: self._task_toggle_pin(d, t))
+
+            if not done:
+                move_lbl = tk.Label(row, text="→", bg=bg, fg=TEXT_DIM,
+                                    font=("Segoe UI", 8, "bold"), cursor="hand2", padx=2)
+                move_lbl.pack(side="right")
+                move_lbl.bind("<Button-1>",
+                              lambda e, d=desk, t=tid: self._task_show_move_menu(e, d, t))
+                move_lbl.bind("<Enter>", lambda _e, l=move_lbl: l.config(fg=ACCENT))
+                move_lbl.bind("<Leave>", lambda _e, l=move_lbl: l.config(fg=TEXT_DIM))
 
             del_lbl = tk.Label(row, text="✕", bg=bg, fg=TEXT_DIM,
                                font=("Segoe UI", 8), cursor="hand2", padx=2)
