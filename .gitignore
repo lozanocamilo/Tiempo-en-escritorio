@@ -3,6 +3,8 @@ desktop_history.json
 desktop_names.json
 desktop_goals.json
 desktop_settings.json
+desktop_todos.json
+desktop_tasks.json
 
 # Entorno de desarrollo
 .claude/
@@ -17,3 +19,5 @@ venv/
 .idea/
 *.suo
 *.user
+
+

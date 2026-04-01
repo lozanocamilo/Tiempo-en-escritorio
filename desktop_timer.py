@@ -565,22 +565,23 @@ def _pomo_tick():
             _pomo_remaining = float(_pomo_focus_dur)
         _pomo_last_tick = time.monotonic()
         fire_sound = _pomo_sound
+        new_phase  = _pomo_phase   # fase que acaba de comenzar
     if fire_sound:
-        threading.Thread(target=_pomo_beep, daemon=True).start()
+        threading.Thread(target=_pomo_beep, args=(new_phase,), daemon=True).start()
 
 
-def _pomo_beep():
-    """Sonido suave de notificación usando los sonidos del sistema de Windows."""
+def _pomo_beep(phase: str = "focus"):
+    """Reproduce el sonido correspondiente a la nueva fase del Pomodoro."""
+    _DIR = os.path.join(os.path.dirname(__file__), "sounds")
+    # focus → triple pulso  |  break/long_break → rise
+    fname = "focus_triple.wav" if phase == "focus" else "focus_rise.wav"
+    path  = os.path.join(_DIR, fname)
     try:
-        # Usa el sonido "Asterisco" del sistema — suave, respeta el volumen del SO
-        winsound.PlaySound("SystemAsterisk",
-                           winsound.SND_ALIAS | winsound.SND_NODEFAULT)
+        winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_NODEFAULT)
     except Exception:
         try:
-            # Fallback: dos tonos cortos y suaves
-            winsound.Beep(660, 120)
-            time.sleep(0.08)
-            winsound.Beep(880, 180)
+            winsound.PlaySound("SystemAsterisk",
+                               winsound.SND_ALIAS | winsound.SND_NODEFAULT)
         except Exception:
             pass
 

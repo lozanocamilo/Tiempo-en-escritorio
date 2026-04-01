@@ -6,64 +6,22 @@
       "done": false,
       "pinned": false,
       "date_done": null
-    },
-    {
-      "id": "3_1774986351.345939",
-      "text": "Actualizar DeksTImer",
-      "done": true,
-      "pinned": false,
-      "date_done": "2026-03-31"
-    },
-    {
-      "id": "3_1774986263.233316",
-      "text": "Poder enviar tareas a otro escritorio.",
-      "done": true,
-      "pinned": false,
-      "date_done": "2026-03-31"
-    },
-    {
-      "id": "3_1774984851.6209767",
-      "text": "El deskt timer que aun que lo tenga dijo pueda ver las tareas",
-      "done": true,
-      "pinned": false,
-      "date_done": "2026-03-31"
-    },
-    {
-      "id": "3_1774963116.6871085",
-      "text": "Responsive de parrilla no sale la opción de generar nueva idea",
-      "done": true,
-      "pinned": false,
-      "date_done": "2026-03-31"
-    },
-    {
-      "id": "3_1774962502.0768757",
-      "text": "Corregir el responsive de celular",
-      "done": true,
-      "pinned": false,
-      "date_done": "2026-03-31"
-    },
-    {
-      "id": "3_1774962495.0150049",
-      "text": "Corregir modulo de calendario, no da bien la fecha de los ocupados de un mes después",
-      "done": true,
-      "pinned": false,
-      "date_done": "2026-03-31"
-    },
-    {
-      "id": "3_1774647049.262828",
-      "text": "Explicar el cambio de Bindeg Hub a dannia",
-      "done": true,
-      "pinned": false,
-      "date_done": "2026-03-31"
     }
   ],
   "1": [
     {
-      "id": "1_1774986136.1535168",
-      "text": "Buscar GYM",
-      "done": true,
+      "id": "1_1775051574.3642573",
+      "text": "Hablar con Marollyn",
+      "done": false,
       "pinned": false,
-      "date_done": "2026-03-31"
+      "date_done": null
+    },
+    {
+      "id": "1_1775051560.3116746",
+      "text": "Recordar a carlos sobre golden Car",
+      "done": false,
+      "pinned": false,
+      "date_done": null
     },
     {
       "id": "1_1774647142.689884",
@@ -75,46 +33,11 @@
   ],
   "2": [
     {
-      "id": "2_1774986601.2950082",
-      "text": "Actualizar fecha de nacimiento de Faceebook de IP, subir otra vez información",
-      "done": true,
-      "pinned": false,
-      "date_done": "2026-03-31"
-    },
-    {
-      "id": "2_1774986282.4231699",
-      "text": "Recordarle E-Commerce a Lord",
-      "done": true,
-      "pinned": false,
-      "date_done": "2026-03-31"
-    },
-    {
       "id": "2_1774986245.2185993",
       "text": "Organizar Videos De IP de abril",
       "done": false,
       "pinned": false,
       "date_done": null
-    },
-    {
-      "id": "2_1774986236.2355816",
-      "text": "Decirle los productos del video a kevin",
-      "done": true,
-      "pinned": false,
-      "date_done": "2026-03-31"
-    },
-    {
-      "id": "2_1774647199.8422806",
-      "text": "Revisar chat de muchacho de los seguros",
-      "done": true,
-      "pinned": false,
-      "date_done": "2026-03-31"
-    },
-    {
-      "id": "2_1774647084.203035",
-      "text": "Decir le a kevin sobre los vidos que mandó harold para recrearlos con productos",
-      "done": true,
-      "pinned": false,
-      "date_done": "2026-03-31"
     },
     {
       "id": "2_1774647064.5185246",
@@ -126,39 +49,32 @@
   ],
   "0": [
     {
-      "id": "0_1774962447.392769",
-      "text": "Resubir PDF",
-      "done": true,
+      "id": "0_1775051541.0953002",
+      "text": "Alianza",
+      "done": false,
       "pinned": false,
-      "date_done": "2026-03-31"
+      "date_done": null
     },
     {
-      "id": "0_1774998648.3156374",
-      "text": "revisar pdf de subida del 29 sucre",
-      "done": true,
+      "id": "0_1775051536.3970034",
+      "text": "Crear Analizador de PDF",
+      "done": false,
       "pinned": false,
-      "date_done": "2026-03-31"
+      "date_done": null
     },
     {
-      "id": "0_1774986742.8628895",
-      "text": "Revisar PDF sin firma de OBANDO",
-      "done": true,
+      "id": "0_1775051527.1889842",
+      "text": "Actualizar Tabla Sucre",
+      "done": false,
       "pinned": false,
-      "date_done": "2026-03-31"
+      "date_done": null
     },
     {
-      "id": "0_1774986509.6482358",
-      "text": "Subir Sucre Landing",
-      "done": true,
+      "id": "0_1775051521.4116483",
+      "text": "Actualizar tabla Obando",
+      "done": false,
       "pinned": false,
-      "date_done": "2026-03-31"
-    },
-    {
-      "id": "0_1774986506.173419",
-      "text": "Subir Obando Landing",
-      "done": true,
-      "pinned": false,
-      "date_done": "2026-03-31"
+      "date_done": null
     },
     {
       "id": "0_1774647933.7619455",
