@@ -331,6 +331,9 @@ def load_tasks() -> dict:
                 # Eliminar completadas de días anteriores
                 if t.get("done") and t.get("date_done", "") < today:
                     continue
+                # Quitar fijado de tareas completadas (estado inconsistente)
+                if t.get("done") and t.get("pinned"):
+                    t["pinned"] = False
                 cleaned.append(t)
             result[int(k)] = cleaned
         return result
@@ -346,12 +349,13 @@ def save_tasks():
 
 
 def _task_sorted(desk: int) -> list:
-    """Devuelve tareas: incompletas primero (orden original), completadas al final."""
+    """Devuelve tareas: fijadas primero, luego normales, luego completadas."""
     with _task_lock:
         tasks = list(_tasks.get(desk, []))
-    incomplete = [t for t in tasks if not t["done"]]
-    done       = [t for t in tasks if t["done"]]
-    return incomplete + done
+    pinned   = [t for t in tasks if t.get("pinned") and not t["done"]]
+    unpinned = [t for t in tasks if not t.get("pinned") and not t["done"]]
+    done     = [t for t in tasks if t["done"]]
+    return pinned + unpinned + done
 
 
 def _get_desk_name(desk: int) -> str:
@@ -1225,7 +1229,7 @@ class DeskTimerApp:
         else:
             new_edge = 'right'
 
-        new_is_side = new_edge in ('left', 'right')
+        new_is_side = (new_edge == 'left')
 
         # Colapsar si estaba expandido
         if self._expanded:
@@ -1706,6 +1710,8 @@ class DeskTimerApp:
                 if t["id"] == task_id:
                     t["done"] = not t["done"]
                     t["date_done"] = today if t["done"] else None
+                    if t["done"]:
+                        t["pinned"] = False  # completar quita el fijado
                     break
         save_tasks()
         self._rebuild_task_list()
@@ -1713,10 +1719,26 @@ class DeskTimerApp:
     def _task_toggle_pin(self, desk: int, task_id: str):
         with _task_lock:
             lst = _tasks.get(desk, [])
-            for t in lst:
-                if t["id"] == task_id:
-                    t["pinned"] = not t["pinned"]
-                    break
+            idx = next((i for i, t in enumerate(lst) if t["id"] == task_id), None)
+            if idx is None:
+                return
+            task = lst[idx]
+            new_pin = not task.get("pinned")
+            task["pinned"] = new_pin
+            lst.pop(idx)
+            if new_pin:
+                # Insertar al FINAL del grupo fijado (después del último pinned no-done)
+                insert_at = next(
+                    (i for i, t in enumerate(lst) if not t.get("pinned") or t["done"]),
+                    len(lst)
+                )
+            else:
+                # Insertar al INICIO del grupo no-fijado incompleto
+                insert_at = next(
+                    (i for i, t in enumerate(lst) if not t.get("pinned") and not t["done"]),
+                    next((i for i, t in enumerate(lst) if t["done"]), len(lst))
+                )
+            lst.insert(insert_at, task)
         save_tasks()
         self._rebuild_task_list()
 

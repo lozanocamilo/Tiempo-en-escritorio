@@ -1,15 +1,36 @@
 {
   "3": [
     {
-      "id": "3_1774995288.2457156",
-      "text": "Hacer pagina web de Krizllak",
+      "id": "3_1775567229.139877",
+      "text": "Cotización de pagina web ARA",
       "done": false,
-      "pinned": false,
+      "pinned": true,
       "date_done": null
     },
     {
-      "id": "3_1775053838.5184672",
-      "text": "Terminar pagina web IDIM",
+      "id": "3_1775785291.8041444",
+      "text": "Revisar StayHub y realizar mejoras",
+      "done": false,
+      "pinned": true,
+      "date_done": null
+    },
+    {
+      "id": "3_1775828392.0143337",
+      "text": "GMK Software Realizar front",
+      "done": false,
+      "pinned": true,
+      "date_done": null
+    },
+    {
+      "id": "3_1775739383.3440049",
+      "text": "Activar RLS y security header",
+      "done": false,
+      "pinned": true,
+      "date_done": null
+    },
+    {
+      "id": "3_1775826752.3568635",
+      "text": "Pagina Web Bindeg Hub",
       "done": false,
       "pinned": false,
       "date_done": null
@@ -17,22 +38,64 @@
   ],
   "1": [
     {
-      "id": "1_1775051574.3642573",
-      "text": "Hablar con Marollyn",
-      "done": false,
-      "pinned": true,
-      "date_done": null
+      "id": "1_1776513494.1321938",
+      "text": "Escribir a camilo ip",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
     },
     {
-      "id": "1_1775051560.3116746",
-      "text": "Recordar a carlos sobre golden Car",
+      "id": "1_1776513508.0762348",
+      "text": "Escribir a señora de instagram",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    },
+    {
+      "id": "1_1776513485.1709611",
+      "text": "Responderle a Kevin",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    },
+    {
+      "id": "1_1776513550.2037814",
+      "text": "Hablar en IP",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    },
+    {
+      "id": "1_1776513477.4637573",
+      "text": "Krizzllak preguntar sobre propuesta",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    },
+    {
+      "id": "1_1776521946.247505",
+      "text": "Reunión para pleanar con eliud en imaginación",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    },
+    {
+      "id": "1_1776515947.5355945",
+      "text": "Recordar Reunión para mmostrar la pagina web de IDIM",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    },
+    {
+      "id": "1_1776514249.4917045",
+      "text": "Preguntarle a carlos sobre un la luz que se le pone a la camara",
       "done": false,
       "pinned": false,
       "date_done": null
     },
     {
-      "id": "1_1774647142.689884",
-      "text": "Reunión con Dannia de Organización de equipo ¿Como vamos a crecer? ¿que imagen vamos a mostrar?",
+      "id": "1_1775824980.6288047",
+      "text": "Sacar Cuentas  de ingresos y egresos",
       "done": false,
       "pinned": false,
       "date_done": null
@@ -40,22 +103,71 @@
   ],
   "2": [
     {
-      "id": "2_1775053924.0736828",
-      "text": "Revisar Facebook de IP",
+      "id": "1_1776345635.4389138",
+      "text": "Revisar Pagina Web de Lord",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    },
+    {
+      "id": "2_1776513651.2166154",
+      "text": "Publicación de depilación laser Excellence",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    },
+    {
+      "id": "2_1776175967.9455192",
+      "text": "Re poner dinero de campaña 34 mil pesos",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    },
+    {
+      "id": "1_1775826318.6058147",
+      "text": "Proceso con OCHA",
+      "done": false,
+      "pinned": true,
+      "date_done": null
+    },
+    {
+      "id": "1_1775086075.0171382",
+      "text": "Revisar Caso IP",
+      "done": false,
+      "pinned": true,
+      "date_done": null
+    },
+    {
+      "id": "2_1776514003.9443934",
+      "text": "Ingresar a cuenta de Nahaanma",
+      "done": false,
+      "pinned": true,
+      "date_done": null
+    },
+    {
+      "id": "2_1776520878.3145006",
+      "text": "Revisar Campaña Masterkids",
       "done": false,
       "pinned": false,
       "date_done": null
     },
     {
-      "id": "2_1774986245.2185993",
-      "text": "Organizar Videos De IP de abril",
+      "id": "2_1776513746.9093835",
+      "text": "Revisar estados de parrillas",
       "done": false,
       "pinned": false,
       "date_done": null
     },
     {
-      "id": "2_1774647064.5185246",
-      "text": "Subir algo en IP",
+      "id": "2_1776100267.6179714",
+      "text": "Separar dinero de pauta de bindeg",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    },
+    {
+      "id": "2_1775827823.6663573",
+      "text": "Plan de Acción de como promocionar BindegHub",
       "done": false,
       "pinned": false,
       "date_done": null
@@ -63,38 +175,103 @@
   ],
   "0": [
     {
-      "id": "0_1775051541.0953002",
+      "id": "0_1776521962.7802172",
+      "text": "Comparar y revisar documentos",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    },
+    {
+      "id": "0_1776513384.1238563",
+      "text": "Re subir eventos faltantes 17",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    },
+    {
+      "id": "0_1776119484.094161",
+      "text": "Hacer que pueda funcionar el local de ORDEN",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    },
+    {
+      "id": "0_1776514529.9750295",
+      "text": "Claude escanee el proyecto de ORDEN",
+      "done": false,
+      "pinned": false,
+      "date_done": null
+    },
+    {
+      "id": "0_1776513361.5863702",
+      "text": "Revisar Servidor",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    },
+    {
+      "id": "0_1776513357.6677253",
+      "text": "Llenar Tabla",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    },
+    {
+      "id": "0_1776513341.6658056",
+      "text": "revisar  pdf del  16 sucre",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    },
+    {
+      "id": "0_1776513351.5578732",
+      "text": "corregir PDF del  16",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    },
+    {
+      "id": "0_1776345568.2403274",
+      "text": "Revisar Hora de subida",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    },
+    {
+      "id": "0_1776513413.0897517",
+      "text": "Justificar eventos faltantes del 16 sucre",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    },
+    {
+      "id": "0_1776513370.401265",
       "text": "Alianza",
+      "done": true,
+      "pinned": false,
+      "date_done": "2026-04-18"
+    }
+  ],
+  "4": [
+    {
+      "id": "4_1775826956.0421748",
+      "text": "Ayudar a Daniel con lo que necesita",
       "done": false,
       "pinned": true,
       "date_done": null
     },
     {
-      "id": "0_1775051536.3970034",
-      "text": "Crear Analizador de PDF",
+      "id": "4_1775826968.7146943",
+      "text": "Recordar lo de las campañas",
       "done": false,
-      "pinned": false,
+      "pinned": true,
       "date_done": null
     },
     {
-      "id": "0_1775051527.1889842",
-      "text": "Actualizar Tabla Sucre",
+      "id": "4_1775826977.2790434",
+      "text": "Preparar Enseñanza",
       "done": false,
-      "pinned": false,
-      "date_done": null
-    },
-    {
-      "id": "0_1775051521.4116483",
-      "text": "Actualizar tabla Obando",
-      "done": false,
-      "pinned": false,
-      "date_done": null
-    },
-    {
-      "id": "0_1774647933.7619455",
-      "text": "rectificar evento subido a landing que se resubrió",
-      "done": false,
-      "pinned": false,
+      "pinned": true,
       "date_done": null
     }
   ]
